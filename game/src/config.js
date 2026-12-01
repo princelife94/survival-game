@@ -14,6 +14,7 @@ export const NIGHT_START = 120;
 export const PLAYER = {
   radius: 15,
   speed: 235,
+  sprintMult: 1.5, // 按住 Shift 疾跑的速度倍数
   interactRange: 92, // 能砍伐/采集的最远距离
   interactCooldown: 0.35, // 每次挥动间隔（秒）
   attackRange: 78, // 木矛攻击距离
@@ -25,6 +26,7 @@ export const SURVIVAL = {
   maxHealth: 100,
   maxHunger: 100,
   hungerDrain: 0.45, // 每秒掉的饥饿值（约 220 秒吃空）
+  sprintHungerMult: 2.2, // 疾跑时饥饿掉得更快：赶路要付出代价
   starveDamage: 2.2, // 饥饿为 0 时每秒掉的血
   regenRate: 1.6, // 饥饿高于 60 时每秒回血
   regenHunger: 60,

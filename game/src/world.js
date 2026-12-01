@@ -723,7 +723,8 @@ export function createWorld(random) {
   }
 
   // ---- 主推进 ----
-  function step(dt, moveX, moveY, action) {
+  // sprint 是第五个参数：疾跑时跑得快、饿得也快；截图摆场景不传，就是不跑。
+  function step(dt, moveX, moveY, action, sprint = false) {
     let events = 0;
     state.elapsed += dt;
     const prevClock = state.clock;
@@ -756,7 +757,10 @@ export function createWorld(random) {
     }
 
     // 饥饿与生命：躲在帐篷里回血翻倍，算是一种“睡个好觉”。
-    state.hunger = Math.max(0, state.hunger - SURVIVAL.hungerDrain * dt);
+    // 疾跑也饿得快：赶路的代价直接算在饥饿里，不用另设体力条。
+    const running = sprint && (moveX !== 0 || moveY !== 0);
+    const drain = SURVIVAL.hungerDrain * (running ? SURVIVAL.sprintHungerMult : 1);
+    state.hunger = Math.max(0, state.hunger - drain * dt);
     if (state.hunger <= 0) state.health -= SURVIVAL.starveDamage * dt;
     else if (state.hunger > SURVIVAL.regenHunger && state.health < SURVIVAL.maxHealth) {
       const inside = state.tents.some((t) => Math.hypot(state.player.x - t.x, state.player.y - t.y) < TENT.radius);
@@ -764,7 +768,7 @@ export function createWorld(random) {
       state.health = Math.min(SURVIVAL.maxHealth, state.health + rate * dt);
     }
 
-    // 玩家移动。
+    // 玩家移动：疾跑按住 Shift，速度乘 1.5，饥饿已经在上面多扣了。
     const p = state.player;
     const len = Math.hypot(moveX, moveY);
     p.moving = len > 0.1;
@@ -772,8 +776,9 @@ export function createWorld(random) {
       const nx = moveX / (len || 1);
       const ny = moveY / (len || 1);
       p.facing = Math.atan2(ny, nx);
-      p.x += nx * PLAYER.speed * dt;
-      p.y += ny * PLAYER.speed * dt;
+      const pace = PLAYER.speed * (sprint ? PLAYER.sprintMult : 1);
+      p.x += nx * pace * dt;
+      p.y += ny * pace * dt;
       p.walkPhase += dt * 11;
     }
     if (p.invulnerable > 0) p.invulnerable -= dt;

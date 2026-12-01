@@ -673,9 +673,25 @@ export function createRenderer(canvas) {
       text(slot.name, x + SLOT / 2, barY + SLOT - 5, 10, count > 0 ? PALETTE.text : PALETTE.muted, 'center', 'bottom');
     });
     // 操作提示（左上状态板下面，不挡背包）
-    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成（1-8） · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
+    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成（1-8） · H 指南 · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
     // 今日目标（只在游玩时显示）：三件求生要紧事，做完就打钩。
     if (screen === SCREEN_PLAY) drawObjectives(state, ui);
+    // 事件流和黎明小结（只在游玩时显示）：截图模式不传，就都不画。
+    if (screen === SCREEN_PLAY) {
+      drawFeed(state, ui);
+      drawDawnBanner(ui);
+    }
+    // 疾跑提示：按住 Shift 跑的时候，背包上方飘一句，免得忘了在烧饥饿。
+    if (screen === SCREEN_PLAY && ui.sprinting) {
+      const label = '疾跑中 · 饥饿掉得更快';
+      const w = label.length * 14 + 28;
+      roundRect((FIELD.width - w) / 2, barY - 96, w, 28, 9);
+      context.fillStyle = PALETTE.panel;
+      context.fill();
+      context.strokeStyle = PALETTE.gold;
+      context.stroke();
+      text(label, FIELD.width / 2, barY - 82, 13, PALETTE.gold, 'center', 'middle');
+    }
     // 合成面板
     if (ui.craftOpen) drawCraftPanel(state, ui);
     // 最近的互动提示（只在游玩时显示）：和世界里实际命中的是同一份判定，
@@ -834,12 +850,89 @@ export function createRenderer(canvas) {
     context.strokeStyle = PALETTE.panelEdge;
     context.lineWidth = 1;
     context.stroke();
-    text('今日目标', x + 14, y + 22, 14, PALETTE.gold, 'left', 'middle');
+    text(ui.forecast ? `今日目标 · ${ui.forecast}` : '今日目标', x + 14, y + 22, 14, PALETTE.gold, 'left', 'middle');
     rows.forEach((row, i) => {
       const ry = y + 48 + i * 26;
       text(row.done ? '✓' : '○', x + 14, ry, 15, row.done ? PALETTE.gold : PALETTE.muted, 'left', 'middle');
       text(row.label, x + 36, ry, 14, row.done ? PALETTE.muted : PALETTE.text, 'left', 'middle');
     });
+  }
+
+  function drawFeed(state, ui) {
+    // 事件流：最近四件值得回头看的事，旧的自动顶掉，不用翻。
+    const feed = ui.feed;
+    if (!feed || feed.length === 0) return;
+    const x = 16;
+    const y = 316;
+    const h = 30 + feed.length * 22;
+    roundRect(x, y, 268, h, 12);
+    context.fillStyle = PALETTE.panel;
+    context.fill();
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 1;
+    context.stroke();
+    text('刚才发生的事', x + 14, y + 20, 13, PALETTE.muted, 'left', 'middle');
+    feed.forEach((entry, i) => {
+      text(entry.text, x + 14, y + 44 + i * 22, 13, PALETTE.text, 'left', 'middle');
+    });
+  }
+
+  function drawDawnBanner(ui) {
+    // 黎明小结：天亮后挂六秒的横幅，昨夜干了什么一眼看完。
+    // 放在报警条下面（y 210），不挡它；天亮时狼正在逃，报警条很快就没了。
+    const summary = ui.dawnSummary;
+    if (!summary) return;
+    const lines = summary.lines;
+    const w = 420;
+    const h = 48 + lines.length * 24;
+    const x = (FIELD.width - w) / 2;
+    const y = 210;
+    roundRect(x, y, w, h, 12);
+    context.fillStyle = PALETTE.panel;
+    context.fill();
+    context.strokeStyle = PALETTE.gold;
+    context.lineWidth = 1;
+    context.stroke();
+    text(`第 ${summary.day} 天，天亮了`, x + w / 2, y + 28, 17, PALETTE.gold, 'center', 'middle');
+    lines.forEach((line, i) => {
+      text(line, x + w / 2, y + 58 + i * 24, 14, PALETTE.text, 'center', 'middle');
+    });
+  }
+
+  function drawGuidePanel(ui) {
+    // 求生指南：按 H 打开的整页说明，操作、合成表、提醒都在这儿。
+    // 世界在指南开着时停住，所以这里可以安心慢慢看。
+    const guide = ui.guide;
+    if (!guide) return;
+    context.fillStyle = 'rgba(10, 14, 24, 0.72)';
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
+    const w = 680;
+    const h = 120 + guide.lines.length * 30 + guide.recipes.length * 26 + 40;
+    const x = (FIELD.width - w) / 2;
+    const y = (FIELD.height - h) / 2;
+    roundRect(x, y, w, h, 16);
+    context.fillStyle = PALETTE.panel;
+    context.fill();
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 1;
+    context.stroke();
+    text('求生指南', x + w / 2, y + 36, 26, PALETTE.gold, 'center', 'middle');
+    let cy = y + 74;
+    guide.lines.forEach((row) => {
+      text(row.head, x + 28, cy, 15, PALETTE.gold, 'left', 'middle');
+      text(row.body, x + 92, cy, 14, PALETTE.text, 'left', 'middle');
+      cy += 30;
+    });
+    cy += 8;
+    text('合成表', x + 28, cy, 15, PALETTE.gold, 'left', 'middle');
+    cy += 26;
+    guide.recipes.forEach((r) => {
+      text(`${r.key} ${r.name}`, x + 28, cy, 14, PALETTE.text, 'left', 'middle');
+      text(r.cost, x + 130, cy, 13, PALETTE.muted, 'left', 'middle');
+      text(r.desc, x + w - 28, cy, 13, PALETTE.muted, 'right', 'middle');
+      cy += 26;
+    });
+    text('按 H 或 Esc 回去继续求生', x + w / 2, y + h - 22, 14, PALETTE.muted, 'center', 'middle');
   }
 
   function drawCraftPanel(state, ui) {
@@ -1000,6 +1093,8 @@ export function createRenderer(canvas) {
     }
     context.globalAlpha = 1;
     drawHud(s, ui, now, screen);
+    // 求生指南盖在所有界面上面：开着它的时候，世界是停住的。
+    if (ui.guideOpen) drawGuidePanel(ui);
     if (screen === SCREEN_TITLE) {
       context.fillStyle = 'rgba(10, 14, 24, 0.45)';
       context.fillRect(0, 0, FIELD.width, FIELD.height);

@@ -6,6 +6,7 @@ export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_CRAFT_TOGGLE = 4;
 export const ACTION_MUTE = 8;
+export const ACTION_GUIDE = 16;
 
 const MOVE_KEYS = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0],
@@ -32,6 +33,7 @@ export function createInput(canvas) {
     } else if (event.code === 'KeyP' || event.code === 'Escape') actions |= ACTION_PAUSE;
     else if (event.code === 'KeyC') actions |= ACTION_CRAFT_TOGGLE;
     else if (event.code === 'KeyM') actions |= ACTION_MUTE;
+    else if (event.code === 'KeyH') actions |= ACTION_GUIDE;
     else if (event.code === 'KeyE') eatQueued = true;
     else if (event.code === 'KeyF') interactQueued = true;
     else {
@@ -61,7 +63,7 @@ export function createInput(canvas) {
   window.addEventListener('blur', onBlur);
   canvas.addEventListener('mousedown', onMouseDown);
 
-  /** 当前移动方向（已归一化到 -1..1，斜向也一样快）。 */
+  /** 当前移动方向（已归一化到 -1..1，斜向也一样快），附带是不是在疾跑。 */
   function direction() {
     let x = 0;
     let y = 0;
@@ -77,7 +79,9 @@ export function createInput(canvas) {
       x /= len;
       y /= len;
     }
-    return { x, y };
+    // Shift 疾跑：只在真正在跑的时候才算数，原地按着 Shift 不算。
+    const sprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && len > 0;
+    return { x, y, sprint };
   }
 
   function takeActions() {
