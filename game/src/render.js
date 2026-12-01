@@ -1,7 +1,7 @@
 // 只管画画：世界的状态和当前界面进来，像素出去。
 // 1280x720 的逻辑场地按窗口等比缩放、居中，边上填底色。
 // 昼夜靠一层“黑暗”实现：整场盖上深蓝，再在玩家、篝火、火把处挖出光洞。
-import { DAY_LENGTH, FIELD, FIRE_PROTECT_RADIUS, FONT, PALETTE, RECIPES, SLOTS, WOLF, WOLF_ALERT_RANGE } from './config.js';
+import { ALPHA, DAY_LENGTH, FIELD, FIRE_PROTECT_RADIUS, FONT, PALETTE, RECIPES, SLOTS, WOLF, WOLF_ALERT_RANGE } from './config.js';
 import { ISLAND, islandDistance } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -343,22 +343,40 @@ export function createRenderer(canvas) {
     ellipse(m.x + 4, m.y - 6, 1.5, 1.5);
   }
 
+  function drawHerb(herb) {
+    // 草药：三片绿叶贴着地，被狼咬了就靠它回血，路过别错过。
+    context.fillStyle = PALETTE.herb;
+    for (const [dx, dy, len] of [[-7, 4, 9], [0, -2, 11], [7, 4, 9]]) {
+      context.beginPath();
+      context.moveTo(herb.x + dx, herb.y + dy);
+      context.lineTo(herb.x + dx - 3, herb.y + dy - len);
+      context.lineTo(herb.x + dx + 3, herb.y + dy - len);
+      context.closePath();
+      context.fill();
+    }
+    context.fillStyle = '#f2efe4';
+    ellipse(herb.x, herb.y - 4, 1.5, 1.5);
+  }
+
   // ---------- 生物 ----------
   // 狼的眼睛锚点：头和眼睛只在这里算一次，夜里辉光也用它——
   // 以前 drawWolf 和 drawNight 各画一对眼，第二对落在躯干上，夜里一张狼有两张脸。
   function wolfEyeAnchor(wolf) {
     const dir = wolf.facing >= 0 ? 1 : -1;
-    return { x: wolf.x + dir * 22, y: wolf.y - 7 };
+    // 头狼个头大一圈，眼睛也往前挪一点，不然辉光落在脑门后面。
+    const reach = wolf.alpha ? 22 * ALPHA.scale : 22;
+    return { x: wolf.x + dir * reach, y: wolf.y - 7 };
   }
 
   function drawWolf(wolf, now) {
     const bob = Math.sin(now * 9 + wolf.wobble) * 2;
     const dir = wolf.facing >= 0 ? 1 : -1;
+    const grow = wolf.alpha ? ALPHA.scale : 1;
     context.fillStyle = 'rgba(0,0,0,0.3)';
-    ellipse(wolf.x + 4, wolf.y + 10, 18, 6);
+    ellipse(wolf.x + 4, wolf.y + 10, 18 * grow, 6 * grow);
     context.save();
     context.translate(wolf.x, wolf.y + bob);
-    context.scale(1.25 * dir, 1.25);
+    context.scale(1.25 * dir * grow, 1.25 * grow);
     context.fillStyle = wolf.hitFlash > 0 ? '#d8dce6' : PALETTE.wolf;
     // 身体、头、耳朵、尾巴：全部按朝右画，朝左时整个翻转。
     ellipse(0, 0, 20, 11);
@@ -655,7 +673,7 @@ export function createRenderer(canvas) {
       text(slot.name, x + SLOT / 2, barY + SLOT - 5, 10, count > 0 ? PALETTE.text : PALETTE.muted, 'center', 'bottom');
     });
     // 操作提示（左上状态板下面，不挡背包）
-    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成（1-7） · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
+    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成（1-8） · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
     // 今日目标（只在游玩时显示）：三件求生要紧事，做完就打钩。
     if (screen === SCREEN_PLAY) drawObjectives(state, ui);
     // 合成面板
@@ -727,6 +745,21 @@ export function createRenderer(canvas) {
       context.fillStyle = PALETTE.mushroomGlow;
       ellipse(x - 3, y - 5, 1.5, 1.5);
       ellipse(x + 4, y - 6, 1.5, 1.5);
+    } else if (id === 'herb') {
+      context.fillStyle = PALETTE.herb;
+      context.beginPath();
+      context.moveTo(x - 7, y + 6); context.lineTo(x - 9, y - 6); context.lineTo(x - 4, y + 4);
+      context.moveTo(x, y + 6); context.lineTo(x, y - 9); context.lineTo(x + 4, y + 4);
+      context.moveTo(x + 7, y + 6); context.lineTo(x + 9, y - 6); context.lineTo(x + 4, y + 4);
+      context.closePath();
+      context.fill();
+    } else if (id === 'grilled') {
+      context.fillStyle = '#a86a3c';
+      ellipse(x, y, 10, 7);
+      context.fillStyle = PALETTE.fish;
+      ellipse(x, y, 7, 4);
+      context.fillStyle = '#16324a';
+      ellipse(x - 5, y - 1, 1.5, 1.5);
     } else if (id === 'fish') {
       context.fillStyle = PALETTE.fish;
       ellipse(x, y, 11, 6);
@@ -788,6 +821,8 @@ export function createRenderer(canvas) {
     const rows = [
       { done: goals.fire, label: '点起一堆篝火' },
       { done: goals.spear, label: '造出一把木矛' },
+      { done: goals.trap, label: '埋下一个尖刺陷阱' },
+      { done: goals.fish, label: '钓上一条鱼' },
       { done: goals.night, label: '活过第一个夜晚' },
     ];
     const x = 16;
@@ -818,7 +853,7 @@ export function createRenderer(canvas) {
     context.fill();
     context.strokeStyle = PALETTE.panelEdge;
     context.stroke();
-    text('合成（按 1-7 或点这里）', x + 16, y + 28, 17, PALETTE.text, 'left', 'middle');
+    text('合成（按 1-8 或点这里）', x + 16, y + 28, 17, PALETTE.text, 'left', 'middle');
     RECIPES.forEach((recipe, i) => {
       const ry = y + 44 + i * rowH;
       let afford = true;
@@ -930,6 +965,7 @@ export function createRenderer(canvas) {
     for (const trap of state.traps) drawables.push({ y: trap.y, fn: () => drawTrap(trap) });
     for (const tent of state.tents) drawables.push({ y: tent.y, fn: () => drawTent(tent) });
     for (const m of state.mushrooms) drawables.push({ y: m.y, fn: () => drawMushroom(m, now) });
+    for (const h of state.herbs) if (h.hp > 0) drawables.push({ y: h.y, fn: () => drawHerb(h) });
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) d.fn();
     for (const wolf of state.wolves) if (wolf.active) drawWolf(wolf, now);
@@ -969,8 +1005,8 @@ export function createRenderer(canvas) {
       context.fillRect(0, 0, FIELD.width, FIELD.height);
       drawCenterPanel('余烬岛', [
         '一场 150 秒一昼夜的荒岛求生',
-        '白天砍树、敲石、摘浆果、钓鱼；夜里野狼出没，蘑菇发光',
-        '点起篝火、造出木矛、埋下陷阱、搭起帐篷',
+        '白天砍树、敲石、摘浆果、采草药、钓鱼；夜里野狼出没',
+        '蘑菇夜里发光，头狼更大更快；点起篝火、造出木矛、埋下陷阱、搭起帐篷',
         '活过一个又一个夜晚',
         ui.best > 0 ? `你的最好成绩：活过 ${ui.best} 天` : '你能活过几个夜晚？',
       ], '按空格或点击开始', PALETTE.fireHot);

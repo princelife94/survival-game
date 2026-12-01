@@ -4,13 +4,13 @@
 // 画两遍、置 window.__shotReady，截图工具等它再拍。
 import { BEST_KEY, DAY_LENGTH, RECIPES, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_CRAFT, EVENT_DENIED, EVENT_EAT, EVENT_HIT, EVENT_HURT, EVENT_NIGHT, EVENT_DAWN, EVENT_OVER, EVENT_PICKUP, EVENT_STRIKE, EVENT_WOLF_DIE } from './world.js';
+import { createWorld, EVENT_CRAFT, EVENT_DENIED, EVENT_EAT, EVENT_FISH, EVENT_HIT, EVENT_HURT, EVENT_NIGHT, EVENT_DAWN, EVENT_OVER, EVENT_PICKUP, EVENT_STRIKE, EVENT_TRAP, EVENT_WOLF_DIE } from './world.js';
 import { ACTION_CONFIRM, ACTION_CRAFT_TOGGLE, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 import {
   playChop, playCraft, playDawn, playDenied, playEat, playHowl, playHurt,
-  playPickup, playStrike, playWolfDown, toggleMute, unlockAudio,
+  playPickup, playSplash, playStrike, playTrapSnap, playWolfDown, toggleMute, unlockAudio,
 } from './audio.js';
 
 /** 帧之间最多补的时间：切走回来不把欠的步数一次补完。 */
@@ -83,6 +83,8 @@ function makeUi(craftOpen, hurtFlash, best) {
     objectives: {
       fire: world.state.campfires.length > 0,
       spear: world.state.inv.spear > 0,
+      trap: world.state.trapsBuilt > 0,
+      fish: world.state.fishCaught > 0,
       night: world.state.day > 1,
     },
   };
@@ -145,8 +147,10 @@ function runGame() {
       announce(`被狼咬了！还剩 ${Math.ceil(world.state.health)} 血。`);
     }
     if (events & EVENT_PICKUP) playPickup();
+    else if (events & EVENT_FISH) playSplash();
     else if (events & EVENT_CRAFT) playCraft();
     else if (events & EVENT_EAT) playEat();
+    else if (events & EVENT_TRAP) playTrapSnap();
     else if (events & EVENT_WOLF_DIE) playWolfDown();
     if (events & EVENT_NIGHT) {
       playHowl();

@@ -113,6 +113,18 @@ export function playDawn() {
   tone(784, 0.18, 'sine', 0.3, 0, 0.2);
 }
 
+/** 陷阱扎中狼：先“咔嚓”一声脆响，再一声闷哼。 */
+export function playTrapSnap() {
+  tone(1200, 0.05, 'square', 0.35, 300);
+  tone(180, 0.16, 'sawtooth', 0.28, 70, 0.05);
+}
+
+/** 鱼咬钩：水面“扑通”一声，鱼上钩了。 */
+export function playSplash() {
+  tone(500, 0.1, 'sine', 0.3, 180);
+  tone(900, 0.07, 'sine', 0.2, 400, 0.08);
+}
+
 /** 造不了：短促的“嘟”。 */
 export function playDenied() {
   tone(180, 0.09, 'square', 0.18, 140);

@@ -36,6 +36,9 @@ export const SURVIVAL = {
   mushroomHealth: 2,
   fishHunger: 15, // 生鱼回的饥饿
   fishHealth: 0,
+  herbHealth: 15, // 草药回的血（不顶饿，专治被咬）
+  grilledHunger: 40, // 烤鱼回的饥饿
+  grilledHealth: 6,
   wolfBite: 9, // 狼咬一次掉的血
 };
 
@@ -53,6 +56,7 @@ export const RECIPES = [
   { key: '5', id: 'cooked', name: '烤肉', cost: { meat: 1 }, desc: '需靠近篝火，大补饥饿' },
   { key: '6', id: 'trap', name: '尖刺陷阱', cost: { wood: 8, fiber: 4 }, desc: '埋进土里，扎伤踩中的狼' },
   { key: '7', id: 'tent', name: '帐篷', cost: { wood: 20, fiber: 10 }, desc: '躲进去狼咬不到，回血更快' },
+  { key: '8', id: 'grilled', name: '烤鱼', cost: { fish: 1 }, desc: '需靠近篝火，比生鱼顶饿' },
 ];
 
 // 背包格子：图标、名字、键名。
@@ -61,9 +65,11 @@ export const SLOTS = [
   { id: 'stone', name: '石头' },
   { id: 'berry', name: '浆果' },
   { id: 'mushroom', name: '蘑菇' },
+  { id: 'herb', name: '草药' },
   { id: 'fiber', name: '纤维' },
   { id: 'meat', name: '生肉' },
   { id: 'fish', name: '生鱼' },
+  { id: 'grilled', name: '烤鱼' },
   { id: 'cooked', name: '烤肉' },
   { id: 'spear', name: '木矛' },
   { id: 'torch', name: '火把' },
@@ -89,6 +95,21 @@ export const MUSHROOM = {
   perNight: 4,
   maxCount: 12,
   glowRadius: 60,
+};
+
+// 头狼：每第三夜混进狼群一只，又大又快又耐打，杀了多掉肉。
+// 平时狼 3 点血，头狼 6 点；矛捅三下才死，陷阱一下还是扎得死。
+export const ALPHA = {
+  hp: 6,
+  speedMult: 1.25,
+  meat: 4,
+  scale: 1.3,
+};
+
+// 草药：长在树脚下的绿叶，摘了直接吃，专治被狼咬掉的血。
+export const HERB = {
+  count: 6,
+  minDist: 40,
 };
 
 export const FISHING = {
@@ -151,6 +172,7 @@ export const PALETTE = {
   berry: '#c23b4e',
   mushroom: '#c9a0e8', // 夜光蘑菇的紫色菌盖
   mushroomGlow: '#e8c9f2',
+  herb: '#7ac98a', // 草药的绿叶
   fish: '#7ab8c9', // 生鱼的青色
   fire: '#ff9a3c',
   fireHot: '#ffd23c',
