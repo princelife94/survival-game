@@ -276,6 +276,73 @@ export function createRenderer(canvas) {
     context.stroke();
   }
 
+  function drawTrap(trap) {
+    // 埋好的陷阱：地上一个小土坑，三根削尖的木刺朝上，夜里也看得见尖。
+    context.fillStyle = 'rgba(20, 14, 8, 0.55)';
+    ellipse(trap.x, trap.y + 3, 16, 7);
+    context.fillStyle = '#8a6a3c';
+    for (let i = -1; i <= 1; i += 1) {
+      context.beginPath();
+      context.moveTo(trap.x + i * 9 - 4, trap.y + 6);
+      context.lineTo(trap.x + i * 9, trap.y - 13);
+      context.lineTo(trap.x + i * 9 + 4, trap.y + 6);
+      context.closePath();
+      context.fill();
+    }
+    context.fillStyle = '#d9c08a';
+    context.beginPath();
+    context.moveTo(trap.x - 4, trap.y - 6);
+    context.lineTo(trap.x, trap.y - 13);
+    context.lineTo(trap.x + 4, trap.y - 6);
+    context.closePath();
+    context.fill();
+  }
+
+  function drawTent(tent) {
+    // 帐篷：两根杆子一张帆布，门口一个黑三角——躲进去狼就咬不到了。
+    context.fillStyle = 'rgba(0,0,0,0.25)';
+    ellipse(tent.x + 3, tent.y + 12, 26, 7);
+    context.strokeStyle = '#6b4a2e';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(tent.x - 26, tent.y + 12);
+    context.lineTo(tent.x, tent.y - 26);
+    context.lineTo(tent.x + 26, tent.y + 12);
+    context.stroke();
+    context.fillStyle = '#c98f3d';
+    context.beginPath();
+    context.moveTo(tent.x - 26, tent.y + 12);
+    context.lineTo(tent.x, tent.y - 26);
+    context.lineTo(tent.x + 26, tent.y + 12);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#3a2a18';
+    context.beginPath();
+    context.moveTo(tent.x - 9, tent.y + 12);
+    context.lineTo(tent.x, tent.y - 8);
+    context.lineTo(tent.x + 9, tent.y + 12);
+    context.closePath();
+    context.fill();
+  }
+
+  function drawMushroom(m, now) {
+    // 夜光蘑菇：紫菌盖一明一暗地发光，夜里远远就能看见，值得冒险去摘。
+    const pulse = 0.5 + 0.5 * Math.sin(now * 2 + m.phase);
+    context.globalAlpha = 0.22 + 0.3 * pulse;
+    context.fillStyle = PALETTE.mushroomGlow;
+    ellipse(m.x, m.y, 18, 12);
+    context.globalAlpha = 1;
+    context.fillStyle = '#f2efe4';
+    context.fillRect(m.x - 2, m.y - 2, 4, 8);
+    context.fillStyle = PALETTE.mushroom;
+    context.beginPath();
+    context.arc(m.x, m.y - 2, 9, Math.PI, 0);
+    context.fill();
+    context.fillStyle = '#f2efe4';
+    ellipse(m.x - 3, m.y - 5, 1.5, 1.5);
+    ellipse(m.x + 4, m.y - 6, 1.5, 1.5);
+  }
+
   // ---------- 生物 ----------
   // 狼的眼睛锚点：头和眼睛只在这里算一次，夜里辉光也用它——
   // 以前 drawWolf 和 drawNight 各画一对眼，第二对落在躯干上，夜里一张狼有两张脸。
@@ -588,7 +655,9 @@ export function createRenderer(canvas) {
       text(slot.name, x + SLOT / 2, barY + SLOT - 5, 10, count > 0 ? PALETTE.text : PALETTE.muted, 'center', 'bottom');
     });
     // 操作提示（左上状态板下面，不挡背包）
-    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成 · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
+    text('WASD/方向键移动 · 点击采集/攻击 · E 吃东西 · C 合成（1-7） · P 暂停 · M 静音', 16, 126, 13, 'rgba(242,239,228,0.55)', 'left', 'middle');
+    // 今日目标（只在游玩时显示）：三件求生要紧事，做完就打钩。
+    if (screen === SCREEN_PLAY) drawObjectives(state, ui);
     // 合成面板
     if (ui.craftOpen) drawCraftPanel(state, ui);
     // 最近的互动提示（只在游玩时显示）：和世界里实际命中的是同一份判定，
@@ -648,6 +717,27 @@ export function createRenderer(canvas) {
       ellipse(x - 5, y + 2, 5, 5);
       ellipse(x + 5, y + 2, 5, 5);
       ellipse(x, y - 5, 5, 5);
+    } else if (id === 'mushroom') {
+      context.fillStyle = PALETTE.mushroom;
+      context.beginPath();
+      context.arc(x, y - 2, 9, Math.PI, 0);
+      context.fill();
+      context.fillStyle = '#f2efe4';
+      context.fillRect(x - 2, y - 2, 4, 8);
+      context.fillStyle = PALETTE.mushroomGlow;
+      ellipse(x - 3, y - 5, 1.5, 1.5);
+      ellipse(x + 4, y - 6, 1.5, 1.5);
+    } else if (id === 'fish') {
+      context.fillStyle = PALETTE.fish;
+      ellipse(x, y, 11, 6);
+      context.beginPath();
+      context.moveTo(x + 10, y);
+      context.lineTo(x + 16, y - 5);
+      context.lineTo(x + 16, y + 5);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#16324a';
+      ellipse(x - 5, y - 1, 1.5, 1.5);
     } else if (id === 'fiber') {
       context.strokeStyle = PALETTE.grassDry;
       context.lineWidth = 2.5;
@@ -691,6 +781,32 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawObjectives(state, ui) {
+    // 今日目标：三件求生要紧事，做完就打钩——新手一眼知道先干什么。
+    const goals = ui.objectives;
+    if (!goals) return;
+    const rows = [
+      { done: goals.fire, label: '点起一堆篝火' },
+      { done: goals.spear, label: '造出一把木矛' },
+      { done: goals.night, label: '活过第一个夜晚' },
+    ];
+    const x = 16;
+    const y = 140;
+    const h = 34 + rows.length * 26;
+    roundRect(x, y, 268, h, 12);
+    context.fillStyle = PALETTE.panel;
+    context.fill();
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 1;
+    context.stroke();
+    text('今日目标', x + 14, y + 22, 14, PALETTE.gold, 'left', 'middle');
+    rows.forEach((row, i) => {
+      const ry = y + 48 + i * 26;
+      text(row.done ? '✓' : '○', x + 14, ry, 15, row.done ? PALETTE.gold : PALETTE.muted, 'left', 'middle');
+      text(row.label, x + 36, ry, 14, row.done ? PALETTE.muted : PALETTE.text, 'left', 'middle');
+    });
+  }
+
   function drawCraftPanel(state, ui) {
     const panelW = 300;
     const x = FIELD.width - panelW - 16;
@@ -702,7 +818,7 @@ export function createRenderer(canvas) {
     context.fill();
     context.strokeStyle = PALETTE.panelEdge;
     context.stroke();
-    text('合成（按 1-5 或点这里）', x + 16, y + 28, 17, PALETTE.text, 'left', 'middle');
+    text('合成（按 1-7 或点这里）', x + 16, y + 28, 17, PALETTE.text, 'left', 'middle');
     RECIPES.forEach((recipe, i) => {
       const ry = y + 44 + i * rowH;
       let afford = true;
@@ -811,10 +927,27 @@ export function createRenderer(canvas) {
     for (const tree of state.trees) if (tree.hp > 0) drawables.push({ y: tree.y, fn: () => drawTree(tree, now) });
     for (const fire of state.campfires) drawables.push({ y: fire.y, fn: () => drawCampfire(fire, now) });
     for (const wall of state.walls) drawables.push({ y: wall.y, fn: () => drawWall(wall) });
+    for (const trap of state.traps) drawables.push({ y: trap.y, fn: () => drawTrap(trap) });
+    for (const tent of state.tents) drawables.push({ y: tent.y, fn: () => drawTent(tent) });
+    for (const m of state.mushrooms) drawables.push({ y: m.y, fn: () => drawMushroom(m, now) });
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) d.fn();
     for (const wolf of state.wolves) if (wolf.active) drawWolf(wolf, now);
     drawPlayer(state.player, state.inv, now);
+    // 钓鱼的浮漂：一条细线从玩家手里牵到水边，鱼咬钩前就这么飘着。
+    if (state.fishing) {
+      const hook = state.fishing;
+      context.strokeStyle = 'rgba(242,239,228,0.6)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(state.player.x, state.player.y - 20);
+      context.lineTo(hook.x, hook.y);
+      context.stroke();
+      context.fillStyle = '#e5534b';
+      ellipse(hook.x, hook.y, 4, 4);
+      context.fillStyle = '#f2efe4';
+      ellipse(hook.x, hook.y - 2, 2, 2);
+    }
     drawClouds(now, ui.light);
     drawRain(state, now);
     drawNight(s, now);
@@ -836,8 +969,9 @@ export function createRenderer(canvas) {
       context.fillRect(0, 0, FIELD.width, FIELD.height);
       drawCenterPanel('余烬岛', [
         '一场 150 秒一昼夜的荒岛求生',
-        '白天砍树、敲石、摘浆果；夜里野狼出没',
-        '点起篝火，造出木矛，活过一个又一个夜晚',
+        '白天砍树、敲石、摘浆果、钓鱼；夜里野狼出没，蘑菇发光',
+        '点起篝火、造出木矛、埋下陷阱、搭起帐篷',
+        '活过一个又一个夜晚',
         ui.best > 0 ? `你的最好成绩：活过 ${ui.best} 天` : '你能活过几个夜晚？',
       ], '按空格或点击开始', PALETTE.fireHot);
     } else if (screen === SCREEN_PAUSED) {

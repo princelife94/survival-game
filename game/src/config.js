@@ -32,6 +32,10 @@ export const SURVIVAL = {
   berryHealth: 4,
   meatHunger: 62, // 烤肉回的饥饿
   meatHealth: 12,
+  mushroomHunger: 20, // 夜光蘑菇回的饥饿
+  mushroomHealth: 2,
+  fishHunger: 15, // 生鱼回的饥饿
+  fishHealth: 0,
   wolfBite: 9, // 狼咬一次掉的血
 };
 
@@ -47,6 +51,8 @@ export const RECIPES = [
   { key: '3', id: 'wall', name: '木墙', cost: { wood: 5 }, desc: '挡住野狼的路' },
   { key: '4', id: 'torch', name: '火把', cost: { wood: 1, fiber: 1 }, desc: '夜里视野更大' },
   { key: '5', id: 'cooked', name: '烤肉', cost: { meat: 1 }, desc: '需靠近篝火，大补饥饿' },
+  { key: '6', id: 'trap', name: '尖刺陷阱', cost: { wood: 8, fiber: 4 }, desc: '埋进土里，扎伤踩中的狼' },
+  { key: '7', id: 'tent', name: '帐篷', cost: { wood: 20, fiber: 10 }, desc: '躲进去狼咬不到，回血更快' },
 ];
 
 // 背包格子：图标、名字、键名。
@@ -54,12 +60,42 @@ export const SLOTS = [
   { id: 'wood', name: '木材' },
   { id: 'stone', name: '石头' },
   { id: 'berry', name: '浆果' },
+  { id: 'mushroom', name: '蘑菇' },
   { id: 'fiber', name: '纤维' },
   { id: 'meat', name: '生肉' },
+  { id: 'fish', name: '生鱼' },
   { id: 'cooked', name: '烤肉' },
   { id: 'spear', name: '木矛' },
   { id: 'torch', name: '火把' },
 ];
+
+// 尖刺陷阱：狼踩上去扎一下就报废，一只狼最多吃一个陷阱的伤害。
+// 陷阱伤害 25，比狼 3 点血高得多，踩中就是死——陷阱是夜里保命的硬货。
+export const TRAP = {
+  damage: 25,
+  triggerRadius: 30,
+  maxCount: 6,
+};
+
+// 帐篷：躲在里面的玩家狼咬不到，饥饿高于 60 时回血翻倍。
+// 狼会在帐篷外围打转，人一出来它们就扑上来。
+export const TENT = {
+  radius: 70,
+  regenMult: 2,
+};
+
+// 夜光蘑菇：只在夜里长出来，摘了能吃；鱼：池塘边钓上来，生吃顶饿。
+export const MUSHROOM = {
+  perNight: 4,
+  maxCount: 12,
+  glowRadius: 60,
+};
+
+export const FISHING = {
+  waitSeconds: 2.5,
+  catchChance: 0.7,
+  reach: 70, // 离池塘边多远能下钩
+};
 
 export const WOLF = {
   hp: 3,
@@ -113,6 +149,9 @@ export const PALETTE = {
   rockDark: '#6e737a',
   rockLight: '#a9adb3',
   berry: '#c23b4e',
+  mushroom: '#c9a0e8', // 夜光蘑菇的紫色菌盖
+  mushroomGlow: '#e8c9f2',
+  fish: '#7ab8c9', // 生鱼的青色
   fire: '#ff9a3c',
   fireHot: '#ffd23c',
   ember: '#ff5a2a',

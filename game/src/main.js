@@ -79,6 +79,12 @@ function makeUi(craftOpen, hurtFlash, best) {
     hint: hit ? hit.label : null,
     craftChecks: RECIPES.map((recipe) => world.checkCraft(recipe.id)),
     nights: Math.max(0, world.state.day - 1),
+    // 今日目标直接从世界状态读：篝火有没有、木矛有没有、熬过第一夜没有。
+    objectives: {
+      fire: world.state.campfires.length > 0,
+      spear: world.state.inv.spear > 0,
+      night: world.state.day > 1,
+    },
   };
 }
 

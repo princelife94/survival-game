@@ -2,8 +2,9 @@
 // 玩家、岛屿、资源、野狼、昼夜、天气、采集与建造都在这里。
 // step() 每 1/60 秒推进一次，返回发生了什么（位标志），调用方据此播音效、报状态。
 import {
-  BUSH, DAY_LENGTH, DUSK_START, FIELD, FIRE_PROTECT_RADIUS, GRASS, NIGHT_START,
-  PLAYER, RAIN_FUEL_MULT, RECIPES, ROCK, SCORE, SLOTS, SURVIVAL, TREE, WOLF, wolvesTonight,
+  BUSH, DAY_LENGTH, DUSK_START, FIELD, FIRE_PROTECT_RADIUS, FISHING, GRASS, MUSHROOM,
+  NIGHT_START, PLAYER, RAIN_FUEL_MULT, RECIPES, ROCK, SCORE, SLOTS, SURVIVAL, TENT, TRAP,
+  TREE, WOLF, wolvesTonight,
 } from './config.js';
 import { pick, range, rangeInt } from './random.js';
 
@@ -72,9 +73,11 @@ export function createWorld(random) {
       x: ISLAND.cx, y: ISLAND.cy + 60, facing: -Math.PI / 2,
       walkPhase: 0, moving: false, invulnerable: 0, swing: 0, cooldown: 0,
     },
-    inv: { wood: 0, stone: 0, berry: 0, fiber: 0, meat: 0, cooked: 0, spear: 0, torch: 0 },
+    inv: { wood: 0, stone: 0, berry: 0, mushroom: 0, fiber: 0, meat: 0, fish: 0, cooked: 0, spear: 0, torch: 0 },
     trees: [], rocks: [], bushes: [], grass: [],
     campfires: [], walls: [], wolves: [],
+    traps: [], tents: [], mushrooms: [],
+    fishing: null, // 下钩了就是 { x, y, wait }，没下钩是 null
     patches: [], flowers: [], stars: [],
     particles: [], floaters: [],
     pond: { x: 660, y: 250, rx: 110, ry: 62 },
@@ -162,13 +165,17 @@ export function createWorld(random) {
     state.player.cooldown = 0;
     state.player.moving = false;
     state.player.walkPhase = 0;
-    state.inv = { wood: 0, stone: 0, berry: 0, fiber: 0, meat: 0, cooked: 0, spear: 0, torch: 0 };
+    state.inv = { wood: 0, stone: 0, berry: 0, mushroom: 0, fiber: 0, meat: 0, fish: 0, cooked: 0, spear: 0, torch: 0 };
     state.trees = [];
     state.rocks = [];
     state.bushes = [];
     state.grass = [];
     state.campfires = [];
     state.walls = [];
+    state.traps = [];
+    state.tents = [];
+    state.mushrooms = [];
+    state.fishing = null;
     state.particles = [];
     state.floaters = [];
     // 装饰也要清干净再重抽：以前这里漏了，generate 每次追加，
@@ -259,12 +266,26 @@ export function createWorld(random) {
     consider(state.rocks, 'rock', (r) => r.hp > 0);
     consider(state.bushes, 'bush', (b) => b.berries > 0);
     consider(state.grass, 'grass', (g) => g.hp > 0);
-    if (!target) return null;
+    consider(state.mushrooms, 'mushroom', () => true);
+    if (!target) {
+      // 附近没东西可采，又站在池塘边：那就钓鱼。
+      if (!state.fishing && nearPond(p.x, p.y)) {
+        const pond = state.pond;
+        const ang = Math.atan2(p.y - pond.y, p.x - pond.x);
+        return {
+          kind: 'fish',
+          ref: { x: pond.x + Math.cos(ang) * pond.rx, y: pond.y + Math.sin(ang) * pond.ry },
+          label: '点击：在池塘边钓鱼',
+        };
+      }
+      return null;
+    }
     const labels = {
       tree: `点击：砍树（${target.maxHp - target.hp + 1}/${target.maxHp}）`,
       rock: `点击：敲石头（${target.maxHp - target.hp + 1}/${target.maxHp}）`,
       bush: '点击：摘浆果',
       grass: '点击：割纤维草',
+      mushroom: '点击：采蘑菇',
     };
     return { kind: targetKind, ref: target, label: labels[targetKind] };
   }
@@ -306,6 +327,12 @@ export function createWorld(random) {
       burst(fire.x, fire.y - 10, '#ff9a3c', 6, 60);
       return EVENT_PICKUP;
     }
+    if (hit.kind === 'fish') {
+      // 下钩：钩子落在水边，等几秒看鱼咬不咬钩（见 step 里的收线）。
+      state.fishing = { x: hit.ref.x, y: hit.ref.y, wait: FISHING.waitSeconds };
+      addFloater(p.x, p.y - 30, '下钩了，等鱼上钩……', '#7ab8c9');
+      return EVENT_HIT;
+    }
     const target = hit.ref;
     let events = EVENT_HIT;
     if (hit.kind === 'tree') {
@@ -339,6 +366,16 @@ export function createWorld(random) {
       addFloater(target.x, target.y - 26, '+1 浆果', '#c23b4e');
       burst(target.x, target.y - 8, '#c23b4e', 6, 90);
       events |= EVENT_PICKUP;
+    } else if (hit.kind === 'mushroom') {
+      // 蘑菇是整朵拔走的，不像草那样留根：从地上拿掉，进背包。
+      const at = state.mushrooms.indexOf(target);
+      if (at >= 0) state.mushrooms.splice(at, 1);
+      state.inv.mushroom += 1;
+      state.gathered += 1;
+      state.score += SCORE.perGather;
+      addFloater(target.x, target.y - 26, '+1 蘑菇', '#c9a0e8');
+      burst(target.x, target.y - 8, '#c9a0e8', 6, 90);
+      events |= EVENT_PICKUP;
     } else {
       target.hp = 0;
       state.inv.fiber += GRASS.fiber;
@@ -370,7 +407,10 @@ export function createWorld(random) {
     if (id === 'cooked' && !nearestCampfire(p.x, p.y, 230, true)) {
       return { ok: false, reason: '需靠近燃着的篝火' };
     }
-    if (id === 'campfire' || id === 'wall') {
+    if (id === 'trap' && state.traps.length >= TRAP.maxCount) {
+      return { ok: false, reason: '陷阱已经埋满了' };
+    }
+    if (id === 'campfire' || id === 'wall' || id === 'trap' || id === 'tent') {
       const px = p.x + Math.cos(p.facing) * 52;
       const py = p.y + Math.sin(p.facing) * 52;
       if (!onLand(state.pond, px, py)) return { ok: false, reason: '面前不是陆地' };
@@ -406,7 +446,7 @@ export function createWorld(random) {
       addFloater(p.x, p.y - 34, '造好了火把！', '#f2c94c');
       return EVENT_CRAFT;
     }
-    // 篝火和木墙落在玩家面前的空地上（位置 checkCraft 已验过）。
+    // 篝火、木墙、陷阱和帐篷落在玩家面前的空地上（位置 checkCraft 已验过）。
     const px = p.x + Math.cos(p.facing) * 52;
     const py = p.y + Math.sin(p.facing) * 52;
     if (id === 'campfire') {
@@ -415,6 +455,19 @@ export function createWorld(random) {
       state.score += SCORE.perBuild;
       addFloater(px, py - 30, '篝火点燃了！', '#ff9a3c');
       burst(px, py - 8, '#ff9a3c', 16, 120);
+    } else if (id === 'trap') {
+      // 陷阱埋下去就看不见全貌，只留三根木刺尖：狼踩上去才知道疼。
+      state.traps.push({ x: px, y: py });
+      state.built += 1;
+      state.score += SCORE.perBuild;
+      addFloater(px, py - 30, '陷阱埋好了！', '#d9c08a');
+      burst(px, py - 8, '#8a6a3c', 10, 100);
+    } else if (id === 'tent') {
+      state.tents.push({ x: px, y: py });
+      state.built += 1;
+      state.score += SCORE.perBuild;
+      addFloater(px, py - 30, '帐篷搭好了！', '#f2c94c');
+      burst(px, py - 8, '#c98f3d', 12, 110);
     } else {
       state.walls.push({ x: px, y: py });
       state.built += 1;
@@ -425,13 +478,27 @@ export function createWorld(random) {
     return EVENT_CRAFT;
   }
 
-  // ---- 吃东西：优先烤肉，其次浆果 ----
+  // ---- 吃东西：烤肉最补，其次蘑菇和生鱼，最后浆果 ----
   function eat() {
     if (state.inv.cooked > 0) {
       state.inv.cooked -= 1;
       state.hunger = Math.min(SURVIVAL.maxHunger, state.hunger + SURVIVAL.meatHunger);
       state.health = Math.min(SURVIVAL.maxHealth, state.health + SURVIVAL.meatHealth);
       addFloater(state.player.x, state.player.y - 34, '烤肉真香！', '#f08a24');
+      return EVENT_EAT;
+    }
+    if (state.inv.mushroom > 0) {
+      state.inv.mushroom -= 1;
+      state.hunger = Math.min(SURVIVAL.maxHunger, state.hunger + SURVIVAL.mushroomHunger);
+      state.health = Math.min(SURVIVAL.maxHealth, state.health + SURVIVAL.mushroomHealth);
+      addFloater(state.player.x, state.player.y - 34, '蘑菇还挺顶饿', '#c9a0e8');
+      return EVENT_EAT;
+    }
+    if (state.inv.fish > 0) {
+      state.inv.fish -= 1;
+      state.hunger = Math.min(SURVIVAL.maxHunger, state.hunger + SURVIVAL.fishHunger);
+      state.health = Math.min(SURVIVAL.maxHealth, state.health + SURVIVAL.fishHealth);
+      addFloater(state.player.x, state.player.y - 34, '生鱼有点腥', '#7ab8c9');
       return EVENT_EAT;
     }
     if (state.inv.berry > 0) {
@@ -442,6 +509,49 @@ export function createWorld(random) {
       return EVENT_EAT;
     }
     return EVENT_DENIED;
+  }
+
+  // ---- 夜光蘑菇：天黑才长出来，摘了能吃 ----
+  // 每夜在岛上撒几朵，离玩家不太近（得走过去找），也不落进池塘。
+  // 满地都是就不撒了：蘑菇太多，夜里就不用冒险了。
+  function spawnMushrooms() {
+    if (state.mushrooms.length >= MUSHROOM.maxCount) return;
+    for (let i = 0; i < MUSHROOM.perNight; i += 1) {
+      const angle = random() * Math.PI * 2;
+      const dist = Math.sqrt(random()) * 0.9;
+      const x = ISLAND.cx + Math.cos(angle) * ISLAND.rx * dist;
+      const y = ISLAND.cy + Math.sin(angle) * ISLAND.ry * dist;
+      if (!onLand(state.pond, x, y)) continue;
+      if (Math.hypot(x - state.player.x, y - state.player.y) < 120) continue;
+      state.mushrooms.push({ x, y, phase: random() * Math.PI * 2 });
+    }
+  }
+
+  // ---- 钓鱼：站在池塘边下钩，等一会儿看运气 ----
+  // 点到池塘边的距离（近似）：把点换算到池塘椭圆的归一化半径上，
+  // 离 1 越近越贴岸；乘上池塘的平均半轴就是大概的步数。
+  function pondShoreGap(x, y) {
+    const pond = state.pond;
+    const dx = (x - pond.x) / pond.rx;
+    const dy = (y - pond.y) / pond.ry;
+    const norm = Math.sqrt(dx * dx + dy * dy);
+    return Math.abs(norm - 1) * ((pond.rx + pond.ry) / 2);
+  }
+
+  function nearPond(x, y) {
+    return onLand(state.pond, x, y) && pondShoreGap(x, y) < FISHING.reach;
+  }
+
+  // 狼被陷阱扎死和被矛捅死是同一套收尾：掉肉、加分、飘字。
+  // 陷阱那边也走这里，免得两处各写一份、改一处漏一处。
+  function killWolf(wolf) {
+    wolf.active = false;
+    wolf.hp = 0;
+    state.wolvesKilled += 1;
+    state.score += SCORE.perWolf;
+    state.inv.meat += WOLF.meat;
+    burst(wolf.x, wolf.y, '#8d9299', 14, 150);
+    addFloater(wolf.x, wolf.y - 24, `+${WOLF.meat} 生肉`, '#f08a24');
   }
 
   // ---- 野狼：夜里从岛边摸进来 ----
@@ -499,6 +609,23 @@ export function createWorld(random) {
         if (Math.hypot(p.x - fire.x, p.y - fire.y) > 200) { tx = dx / dist; ty = dy / dist; speed = WOLF.speed; }
       }
       wolf.wobble += dt * 2;
+      // 帐篷里的人狼咬不到：狼只敢在帐篷外围打转，人一出来它们就扑上来。
+      const tent = state.tents.find((t) => Math.hypot(p.x - t.x, p.y - t.y) < TENT.radius);
+      if (tent) {
+        const tdx = tent.x - wolf.x;
+        const tdy = tent.y - wolf.y;
+        const td = Math.hypot(tdx, tdy) || 1;
+        const ring = TENT.radius + 24;
+        if (td > ring) {
+          tx = tdx / td;
+          ty = tdy / td;
+          speed = WOLF.speed;
+        } else {
+          tx = (-tdy / td) * 0.9;
+          ty = (tdx / td) * 0.9;
+          speed = WOLF.speed * 0.6;
+        }
+      }
       const wob = Math.sin(wolf.wobble) * 0.3;
       const nx = tx * Math.cos(wob) - ty * Math.sin(wob);
       const ny = tx * Math.sin(wob) + ty * Math.cos(wob);
@@ -516,10 +643,22 @@ export function createWorld(random) {
           wolf.y = s.y + ((wolf.y - s.y) / sd) * (s.r + 12);
         }
       }
+      // 陷阱：狼一脚踩上去就扎中，陷阱报废，狼当场毙命。
+      for (let i = state.traps.length - 1; i >= 0; i -= 1) {
+        const trap = state.traps[i];
+        if (Math.hypot(wolf.x - trap.x, wolf.y - trap.y) > TRAP.triggerRadius) continue;
+        state.traps.splice(i, 1);
+        wolf.hp -= TRAP.damage;
+        wolf.hitFlash = 0.25;
+        burst(wolf.x, wolf.y, '#e5534b', 10, 130);
+        addFloater(wolf.x, wolf.y - 24, `-${TRAP.damage}`, '#e5534b');
+        killWolf(wolf);
+        return EVENT_HURT | EVENT_WOLF_DIE;
+      }
       // 咬击按撞墙、撞石头之后的位置重算：以前用移动前的距离判，
       // 狼明明被墙挡在外面，却隔着墙咬到了人。
       const biteDist = Math.hypot(p.x - wolf.x, p.y - wolf.y);
-      if (biteDist < WOLF.biteRange && wolf.biteTimer <= 0 && p.invulnerable <= 0) {
+      if (biteDist < WOLF.biteRange && wolf.biteTimer <= 0 && p.invulnerable <= 0 && !tent) {
         wolf.biteTimer = WOLF.biteCooldown;
         state.health -= SURVIVAL.wolfBite;
         p.invulnerable = PLAYER.invulnerable;
@@ -551,6 +690,7 @@ export function createWorld(random) {
     if (prevClock < NIGHT_START && state.clock >= NIGHT_START && !state.nightSpawned) {
       state.nightSpawned = true;
       spawnWolves();
+      spawnMushrooms();
       events |= EVENT_NIGHT;
     }
 
@@ -566,11 +706,13 @@ export function createWorld(random) {
       }
     }
 
-    // 饥饿与生命。
+    // 饥饿与生命：躲在帐篷里回血翻倍，算是一种“睡个好觉”。
     state.hunger = Math.max(0, state.hunger - SURVIVAL.hungerDrain * dt);
     if (state.hunger <= 0) state.health -= SURVIVAL.starveDamage * dt;
     else if (state.hunger > SURVIVAL.regenHunger && state.health < SURVIVAL.maxHealth) {
-      state.health = Math.min(SURVIVAL.maxHealth, state.health + SURVIVAL.regenRate * dt);
+      const inside = state.tents.some((t) => Math.hypot(state.player.x - t.x, state.player.y - t.y) < TENT.radius);
+      const rate = inside ? SURVIVAL.regenRate * TENT.regenMult : SURVIVAL.regenRate;
+      state.health = Math.min(SURVIVAL.maxHealth, state.health + rate * dt);
     }
 
     // 玩家移动。
@@ -612,6 +754,29 @@ export function createWorld(random) {
       if (action.interact) events |= interact();
       else if (action.craft) events |= craft(action.craft);
       else if (action.eat) events |= eat();
+    }
+
+    // 钓鱼：钩子在水里等鱼，离远了线就断了。
+    if (state.fishing) {
+      const hook = state.fishing;
+      hook.wait -= dt;
+      const drifted = Math.hypot(p.x - hook.x, p.y - hook.y) > FISHING.reach + 40;
+      if (drifted) {
+        state.fishing = null;
+        addFloater(p.x, p.y - 30, '线断了……', '#7ab8c9');
+      } else if (hook.wait <= 0) {
+        state.fishing = null;
+        if (random() < FISHING.catchChance) {
+          state.inv.fish += 1;
+          state.gathered += 1;
+          state.score += SCORE.perGather;
+          addFloater(p.x, p.y - 30, '+1 生鱼', '#7ab8c9');
+          burst(p.x, p.y - 10, '#7ab8c9', 8, 90);
+          events |= EVENT_PICKUP;
+        } else {
+          addFloater(p.x, p.y - 30, '鱼跑了', '#b9bfae');
+        }
+      }
     }
 
     // 浆果慢慢长回来，篝火慢慢烧完。
